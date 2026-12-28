@@ -63,32 +63,32 @@ function renderRulesDrawer(whitelist, customDomains, customSelectors) {
 
   const totalCount = whitelist.length + customDomains.length + selectorEntries.length;
   manageBtn.textContent = `Manage Rules & Whitelist (${totalCount})`;
-  rulesDrawer.innerHTML = "";
+  const listContainer = document.getElementById("rulesListContainer") || rulesDrawer; listContainer.innerHTML = "";
 
   if (totalCount === 0) {
-    rulesDrawer.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
+    listContainer.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
     return;
   }
 
   if (whitelist.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Whitelisted Sites"));
+    listContainer.appendChild(makeTitle("Whitelisted Sites"));
     whitelist.forEach(domain => {
-      rulesDrawer.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
+      listContainer.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
     });
   }
 
   if (customDomains.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Blocked Domains"));
+    listContainer.appendChild(makeTitle("Blocked Domains"));
     customDomains.forEach(domain => {
-      rulesDrawer.appendChild(makeRow(domain, () => removeRule("domain", domain)));
+      listContainer.appendChild(makeRow(domain, () => removeRule("domain", domain)));
     });
   }
 
   if (selectorEntries.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Zapped Elements"));
+    listContainer.appendChild(makeTitle("Zapped Elements"));
     selectorEntries.forEach(item => {
       const label = item.host === "*" ? item.sel : `${item.host}: ${item.sel}`;
-      rulesDrawer.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
+      listContainer.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
     });
   }
 }
@@ -181,4 +181,33 @@ function updateUI(enabled) {
 function updateSiteUI(isWhitelisted) {
   siteBtn.textContent = isWhitelisted ? `Whitelisted: ${currentDomain}` : `Whitelist: ${currentDomain}`;
   siteBtn.className = isWhitelisted ? "secondary whitelisted" : "secondary";
+}
+
+const updateRulesBtn = document.getElementById("updateRulesBtn");
+const updateStatus = document.getElementById("updateStatus");
+
+chrome.storage.local.get(["lastUpdated", "liveDomains"], (res) => {
+  if (updateStatus) {
+    const count = (res.liveDomains || []).length;
+    updateStatus.textContent = count > 0
+      ? `Live rules: ${count.toLocaleString()} (Synced ${res.lastUpdated || "today"})`
+      : `Filter list: ${res.lastUpdated || "Built-in (25,000 rules)"}`;
+  }
+});
+
+if (updateRulesBtn) {
+  updateRulesBtn.addEventListener("click", () => {
+    updateRulesBtn.textContent = "Fetching latest rules...";
+    updateRulesBtn.disabled = true;
+    chrome.runtime.sendMessage({ type: "CHECK_RULE_UPDATES" }, (res) => {
+      updateRulesBtn.disabled = false;
+      updateRulesBtn.textContent = "Check for Rule Updates";
+      if (res && res.ok && updateStatus) {
+        updateStatus.textContent = `Updated: ${res.count.toLocaleString()} live rules (${res.date})`;
+        updateStatus.style.color = "#ff69b4";
+      } else if (updateStatus) {
+        updateStatus.textContent = "Already up to date (using built-in rules)";
+      }
+    });
+  });
 }

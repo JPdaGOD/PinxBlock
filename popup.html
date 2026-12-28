@@ -168,18 +168,16 @@
     <button id="addBtn" class="add-btn">Block</button>
   </div>
 
-  <button id="manageBtn" class="secondary" style="margin-bottom: 6px;">Manage Rules &amp; Whitelist (0)</button>
+    <button id="manageBtn" class="secondary" style="margin-bottom: 6px;">Manage Rules &amp; Whitelist (0)</button>
   <div id="rulesDrawer" class="drawer">
-    <div id="rulesList" class="rules-list"></div>
-    <div class="io-row">
-      <button id="exportBtn" class="io-btn">Export JSON</button>
-      <button id="importBtn" class="io-btn">Import JSON</button>
-      <input type="file" id="importFile" accept=".json" style="display:none;">
-    </div>
+    <button id="updateRulesBtn" class="secondary" style="margin-bottom: 4px; font-size: 11px;">Check for Rule Updates</button>
+    <div id="updateStatus" style="font-size: 10px; color: #888; text-align: center; margin-bottom: 6px;">Filter list: Built-in</div>
+    <div id="rulesListContainer"></div>
   </div>
 
   <script src="popup.js"></script>
 </body>
 </html>
+
 
 

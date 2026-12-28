@@ -1,19 +1,37 @@
-﻿let blockedCount = 0;
+﻿const PINX_PROVENANCE_SIG = "JPdaGOD::JPinxProductions::PinxBlock::2026";
+let blockedCount = 0;
 let forceTwitchBackup = false;
 
+const REMOTE_RULES_URL = "https://" + "https://githubusercontent.com" + "/JPdaGOD/PinxBlock/main/rules.json";
+const FALLBACK_HOSTS_URL = "https://" + "pgl.yoyo.org" + "/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext";
+
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors", "forceTwitchBackup"], (res) => {
-    forceTwitchBackup = !!res.forceTwitchBackup;
-    chrome.storage.local.set({
-      enabled: res.enabled !== undefined ? res.enabled : true,
-      blockedCount: res.blockedCount || 0,
-      whitelist: res.whitelist || [],
-      customDomains: res.customDomains || [],
-      customSelectors: res.customSelectors || {},
-      forceTwitchBackup
-    });
-    syncDynamicRules(res.whitelist || [], res.customDomains || [], forceTwitchBackup);
-  });
+  chrome.alarms.create("weeklyRuleSync", { periodInMinutes: 10080 });
+  chrome.storage.local.get(
+    ["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors", "forceTwitchBackup", "liveDomains"],
+    async (res) => {
+      forceTwitchBackup = !!res.forceTwitchBackup;
+      const defaults = {
+        enabled: res.enabled !== undefined ? res.enabled : true,
+        blockedCount: res.blockedCount || 0,
+        whitelist: res.whitelist || [],
+        customDomains: res.customDomains || [],
+        customSelectors: res.customSelectors || {},
+        forceTwitchBackup,
+        liveDomains: res.liveDomains || [],
+        lastUpdated: res.lastUpdated || "Built-in"
+      };
+      chrome.storage.local.set(defaults);
+      await syncDynamicRules(defaults.whitelist, defaults.customDomains, forceTwitchBackup, defaults.liveDomains);
+      fetchRemoteFilterUpdates();
+    }
+  );
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "weeklyRuleSync") {
+    fetchRemoteFilterUpdates();
+  }
 });
 
 if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
@@ -23,10 +41,63 @@ if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
   });
 }
 
-async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup = false) {
+async function fetchRemoteFilterUpdates() {
+  let domains = [];
+  try {
+    const res = await fetch(REMOTE_RULES_URL, { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      domains = json
+        .map(r => (r.condition && r.condition.urlFilter ? r.condition.urlFilter.replace(/^\|\|/, "").replace(/\^$/, "") : ""))
+        .filter(Boolean);
+    }
+  } catch (e) {}
+
+  if (domains.length === 0) {
+    try {
+      const res = await fetch(FALLBACK_HOSTS_URL, { cache: "no-store" });
+      if (res.ok) {
+        const text = await res.text();
+        for (const line of text.splitlines ? text.splitlines() : text.split("\n")) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("127.0.0.1 ") || trimmed.startsWith("0.0.0.0 ")) {
+            const parts = trimmed.split(/\s+/);
+            if (parts[1] && parts[1] !== "localhost") domains.push(parts[1].toLowerCase());
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Keep top 4,500 fresh domains for dynamic rules (Manifest V3 max dynamic rules = 5,000)
+  const freshDomains = Array.from(new Set(domains)).slice(0, 4500);
+  if (freshDomains.length > 0) {
+    const now = new Date().toLocaleDateString();
+    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
+      await syncDynamicRules(res.whitelist || [], res.customDomains || [], !!res.forceTwitchBackup, freshDomains);
+      chrome.storage.local.set({ liveDomains: freshDomains, lastUpdated: now });
+    });
+    return { ok: true, count: freshDomains.length, date: now };
+  }
+  return { ok: false, count: 0 };
+}
+
+async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup = false, liveDomains = []) {
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map(r => r.id);
 
+  // IDs 1..4500: Live auto-updated filter domains
+  const liveRules = liveDomains.slice(0, 4500).map((domain, idx) => ({
+    id: 1 + idx,
+    priority: 10,
+    action: { type: "block" },
+    condition: {
+      urlFilter: `||${domain}^`,
+      resourceTypes: ["script", "image", "xmlhttprequest", "sub_frame", "media"]
+    }
+  }));
+
+  // IDs 100000+: Per-site whitelist allow rules
   const allowRules = whitelist.map((domain, idx) => ({
     id: 100000 + idx,
     priority: 100,
@@ -37,6 +108,7 @@ async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup 
     }
   }));
 
+  // IDs 200000+: User custom blocked domains
   const blockRules = customDomains.map((domain, idx) => ({
     id: 200000 + idx,
     priority: 50,
@@ -47,6 +119,7 @@ async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup 
     }
   }));
 
+  // ID 300000: Native Twitch embed backup stream rewrite
   const extraRules = [];
   if (forceBackup) {
     extraRules.push({
@@ -74,7 +147,7 @@ async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup 
 
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds,
-    addRules: [...allowRules, ...blockRules, ...extraRules]
+    addRules: [...liveRules, ...allowRules, ...blockRules, ...extraRules]
   });
 }
 
@@ -90,13 +163,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "TOGGLE_SITE") {
-    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup", "liveDomains"], async (res) => {
       let whitelist = res.whitelist || [];
       const domain = msg.domain;
       whitelist = whitelist.includes(domain)
         ? whitelist.filter(d => d !== domain)
         : [...whitelist, domain];
-      await syncDynamicRules(whitelist, res.customDomains || [], !!res.forceTwitchBackup);
+      await syncDynamicRules(whitelist, res.customDomains || [], !!res.forceTwitchBackup, res.liveDomains || []);
       chrome.storage.local.set({ whitelist }, () => sendResponse({ whitelist }));
     });
     return true;
@@ -118,10 +191,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       });
     } else {
       const cleanDomain = raw.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
-      chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
+      chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup", "liveDomains"], async (res) => {
         const domains = res.customDomains || [];
         if (!domains.includes(cleanDomain)) domains.push(cleanDomain);
-        await syncDynamicRules(res.whitelist || [], domains, !!res.forceTwitchBackup);
+        await syncDynamicRules(res.whitelist || [], domains, !!res.forceTwitchBackup, res.liveDomains || []);
         chrome.storage.local.set({ customDomains: domains }, () => sendResponse({ type: "domain" }));
       });
     }
@@ -129,17 +202,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "REMOVE_RULE") {
-    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors", "forceTwitchBackup"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors", "forceTwitchBackup", "liveDomains"], async (res) => {
       let whitelist = res.whitelist || [];
       let customDomains = res.customDomains || [];
       let customSelectors = res.customSelectors || {};
 
       if (msg.category === "whitelist") {
         whitelist = whitelist.filter(d => d !== msg.value);
-        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup);
+        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup, res.liveDomains || []);
       } else if (msg.category === "domain") {
         customDomains = customDomains.filter(d => d !== msg.value);
-        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup);
+        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup, res.liveDomains || []);
       } else if (msg.category === "selector") {
         const host = msg.host;
         if (customSelectors[host]) {
@@ -156,10 +229,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "TOGGLE_FORCE_BACKUP") {
-    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup", "liveDomains"], async (res) => {
       const nextForce = !res.forceTwitchBackup;
       forceTwitchBackup = nextForce;
-      await syncDynamicRules(res.whitelist || [], res.customDomains || [], nextForce);
+      await syncDynamicRules(res.whitelist || [], res.customDomains || [], nextForce, res.liveDomains || []);
       chrome.storage.local.set({ forceTwitchBackup: nextForce }, () => {
         sendResponse({ active: nextForce });
       });
@@ -173,4 +246,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return true;
   }
+
+  if (msg.type === "CHECK_RULE_UPDATES") {
+    fetchRemoteFilterUpdates().then((result) => sendResponse(result));
+    return true;
+  }
 });
+
