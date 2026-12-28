@@ -1,4 +1,4 @@
-﻿<p align="center"><img src="repo-promo.jpg" alt="PinxBlock Banner" width="100%"></p>
+﻿<p align="center"><img src="banner.jpg" alt="PinxBlock Banner" width="100%"></p>
 <p align="center"><img src="https://img.shields.io/badge/version-v5.1-ff2e93?style=for-the-badge" alt="Version v5.1"> <img src="https://img.shields.io/badge/manifest-v3-2b2b35?style=for-the-badge" alt="Manifest V3"> <img src="https://img.shields.io/badge/license-MIT-ff2e93?style=for-the-badge" alt="MIT License"></p>
 <p align="center"><strong>Manifest V3 Chrome ad blocker with auto-syncing network rules, YouTube enforcement defuser & SponsorBlock skipper, Twitch stream patching & bonus farming, URL tracker stripping, and instant element zapping.</strong></p>
 
@@ -30,3 +30,4 @@
 
 ## License
 Code released under the MIT License. PinxBlock artwork remains all rights reserved.
+
