@@ -1,0 +1,46 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body {
+      width: 240px;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d0d11;
+      color: #f4f4f6;
+      text-align: center;
+      margin: 0;
+    }
+    .logo {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      margin-bottom: 6px;
+      box-shadow: 0 0 14px rgba(255, 46, 147, 0.45);
+    }
+    h2 { margin: 0 0 8px; font-size: 16px; color: #ff2e93; letter-spacing: 0.5px; }
+    .count { font-size: 32px; font-weight: 800; margin: 8px 0 4px; color: #fff; }
+    .label { font-size: 12px; color: #9a9aa6; margin-bottom: 16px; }
+    button {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(135deg, #ff2e93, #d91b76);
+      color: #fff;
+      transition: 0.2s;
+    }
+    button.off { background: #2b2b35; color: #999; }
+  </style>
+</head>
+<body>
+  <img src="icon128.png" class="logo" alt="PinxBlock">
+  <h2>PinxBlock</h2>
+  <div class="count" id="count">0</div>
+  <div class="label">Network Requests Blocked</div>
+  <button id="toggleBtn">Protection: ON</button>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+﻿ins.adsbygoogle,
+[id^="google_ads_iframe"],
+[id^="div-gpt-ad"],
+[class*="ad-banner"],
+[class*="ad-container"],
+[class*="sponsored-content"],
+[data-ad-slot],
+[data-testid="placementTracking"],
+ytd-ad-slot-renderer,
+ytd-banner-promo-renderer,
+iframe[src*="doubleclick"],
+iframe[src*="googlesyndication"] {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  width: 0 !important;
+  pointer-events: none !important;
+}
