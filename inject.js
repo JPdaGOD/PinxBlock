@@ -1,4 +1,5 @@
 ﻿(function() {
+  // 1. Strip YouTube player ad placements from JSON responses
   const origParse = JSON.parse;
   JSON.parse = function(text, reviver) {
     const data = origParse.apply(this, arguments);
@@ -10,21 +11,99 @@
     return data;
   };
 
+  // 2. Twitch "Purple Screen" & Mid-Roll Backup Stream Swapper
+  let backupPlaylistUrl = null;
+  let lastChannel = null;
+
+  async function getBackupPlaylist(channelName) {
+    try {
+      const gqlRes = await origFetch('https://twitch.tv', {
+        method: 'POST',
+        headers: {
+          'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          operationName: 'PlaybackAccessToken_Template',
+          query: 'query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) @include(if: $isLive) { value signature } }',
+          variables: {
+            isLive: true,
+            login: channelName,
+            isVod: false,
+            vodID: '',
+            playerType: 'embed'
+          }
+        })
+      });
+      const gqlData = await gqlRes.json();
+      const tokenData = gqlData?.data?.streamPlaybackAccessToken;
+      if (!tokenData) return null;
+
+      const usherUrl = `https://ttvnw.net{channelName}.m3u8?allow_source=true&allow_audio_only=true&fast_bread=true&p=${Math.floor(Math.random() * 999999)}&play_session_id=${crypto.randomUUID().replace(/-/g, '')}&player_backend=mediaplayer&sig=${encodeURIComponent(tokenData.signature)}&token=${encodeURIComponent(tokenData.value)}`;
+      const masterRes = await origFetch(usherUrl);
+      const masterText = await masterRes.text();
+      const lines = masterText.split('\n');
+      const streamUrl = lines.find(l => l.startsWith('https://'));
+      return streamUrl || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   const origFetch = window.fetch;
   window.fetch = async function(...args) {
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+
+    // Track current Twitch channel from Usher master playlist requests
+    const usherMatch = url.match(/usher\.ttvnw\.net\/api\/channel\/hls\/([^.]+)\.m3u8/);
+    if (usherMatch && usherMatch[1]) {
+      const ch = usherMatch[1].toLowerCase();
+      if (ch !== lastChannel) {
+        lastChannel = ch;
+        backupPlaylistUrl = null;
+      }
+    }
+
     const response = await origFetch.apply(this, args);
-    if (url.includes('.m3u8') && url.includes('ttvnw.net')) {
+
+    // Inspect Twitch HLS media playlists for ad walls or stitched ads
+    if (url.includes('.m3u8') && url.includes('ttvnw.net') && !url.includes('/api/channel/hls/')) {
       const text = await response.clone().text();
-      if (text.includes('stitched-ad') || text.includes('Amazon')) {
-        const cleaned = text.split('\n')
+      const hasAds = text.includes('stitched-ad') || text.includes('Amazon') || text.includes('ad-signifier') || text.includes('commercial');
+
+      if (hasAds && lastChannel) {
+        if (!backupPlaylistUrl) {
+          backupPlaylistUrl = await getBackupPlaylist(lastChannel);
+        }
+        if (backupPlaylistUrl) {
+          try {
+            const backupRes = await origFetch(backupPlaylistUrl);
+            const backupText = await backupRes.text();
+            if (backupText && !backupText.includes('stitched-ad')) {
+              return new Response(backupText, {
+                status: 200,
+                statusText: 'OK',
+                headers: response.headers
+              });
+            }
+          } catch (e) {
+            backupPlaylistUrl = null;
+          }
+        }
+
+        // Fallback: strip ad tags directly if backup token isn't ready yet
+        const cleaned = text
+          .split('\n')
           .filter(line => !line.includes('stitched-ad') && !line.includes('ad-signifier'))
           .join('\n');
         return new Response(cleaned, {
-          status: response.status, statusText: response.statusText, headers: response.headers
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers
         });
       }
     }
+
     return response;
   };
 })();
