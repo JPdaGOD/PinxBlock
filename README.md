@@ -1,22 +1,28 @@
 ﻿<p align="center"><img src="icon128.png" alt="PinxBlock Logo" width="110"></p>
 <h1 align="center">PinxBlock</h1>
-<p align="center"><strong>Manifest V3 Chrome ad blocker with network rules, DOM cleanup, element zapper, and stream patching.</strong></p>
+<p align="center"><strong>Manifest V3 Chrome ad blocker with network rules, DOM cleanup, element zapper, and Twitch/YouTube stream patching.</strong></p>
 
 ## Features
 - **Network Blocking:** Blocks 25,000+ ad and tracker domains via declarativeNetRequest.
-- **Video Patching:** Strips YouTube and Twitch mid-roll ad segments and skips overlays.
-- **Toolbar Badge:** Shows live blocked request counts per tab directly on the icon.
-- **Element Picker:** Click Zap Element on Page to hover and remove any banner permanently.
-- **Rules Drawer:** View, delete, export, or import whitelisted sites and custom rules.
+- **Twitch Backup Stream Swapper:** Automatically bypasses mid-roll ad walls and purple screens with a low-latency backup stream, complete with a live popup status indicator and a manual **Force Backup Stream** button.
+- **YouTube Ad Patching:** Strips player ad placements and skips video overlays automatically.
+- **Toolbar Badge & Controls:** Shows live blocked counts on the toolbar icon, global ON/OFF toggle, and per-site whitelisting.
+- **Element Picker:** Click **Zap Element on Page** to hover and remove any banner or popup permanently.
+- **Rules & Whitelist Drawer:** View, delete, export, or import whitelisted sites, blocked domains, and zapped elements.
 - **Auto Updates:** Weekly GitHub Action refreshes rules.json automatically.
 
-## Install
-1. Download the latest ZIP from Releases (or Code -> Download ZIP) and extract it.
-2. Open chrome://extensions/ and turn on Developer mode.
-3. Click Load unpacked and select the extracted PinxBlock folder.
+## Installation
+1. Download the latest ZIP from **Releases** (or click **Code -> Download ZIP**) and extract it.
+2. Open `chrome://extensions/` and toggle **Developer mode** ON in the top-right corner.
+3. Click **Load unpacked** and select the extracted `PinxBlock` folder.
+4. Pin **PinxBlock** to your Chrome toolbar.
+
+## Enabling in Incognito Mode
+1. Go to `chrome://extensions/` and click **Details** on the PinxBlock card.
+2. Toggle **Allow in Incognito** ON (all rules, whitelists, and zapped elements carry over automatically).
 
 ## Updating Filter Lists
-Run `python update_rules.py` inside the folder and click Reload in chrome://extensions/.
+Run `python update_rules.py` inside the folder and click **Reload** in `chrome://extensions/`.
 
 ## License
 Code released under the MIT License. PinxBlock artwork remains all rights reserved.
