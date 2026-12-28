@@ -150,3 +150,13 @@ chrome.runtime.onMessage.addListener((msg) => {
     window.postMessage({ source: "PINXBLOCK_FORCE_BACKUP" }, "*");
   }
 });
+
+setInterval(() => {
+  if (document.body && getComputedStyle(document.body).overflow === "hidden") {
+    const hasModal = document.querySelector("[class*='adblock'], [id*='adblock'], [class*='cookie'], [id*='onetrust']");
+    if (hasModal) {
+      document.body.style.setProperty("overflow", "auto", "important");
+      document.documentElement.style.setProperty("overflow", "auto", "important");
+    }
+  }
+}, 1500);

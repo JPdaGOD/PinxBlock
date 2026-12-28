@@ -1,4 +1,7 @@
-﻿(function() {
+﻿window.canRunAds = true;
+window.isAdBlockActive = false;
+window.adblockEnabled = false;
+(function() {
   // 1. Strip YouTube player ad placements from JSON responses
   const origParse = JSON.parse;
   JSON.parse = function(text, reviver) {
@@ -113,3 +116,4 @@
     window.Worker.prototype = OrigWorker.prototype;
   }
 })();
+

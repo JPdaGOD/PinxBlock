@@ -8,3 +8,22 @@ ytd-banner-promo-renderer, iframe[src*="doubleclick"], iframe[src*="googlesyndic
   width: 0 !important;
   pointer-events: none !important;
 }
+
+/* Cookie Consent, GDPR & Newsletter Overlay Killer */
+#onetrust-consent-sdk,
+#onetrust-banner-sdk,
+.qc-cmp2-container,
+#CybotCookiebotDialog,
+.cc-window,
+[id*="cookie-banner"],
+[id*="cookie-consent"],
+[class*="cookie-banner"],
+[class*="cookie-consent"],
+[class*="gdpr-banner"],
+[class*="adblock-modal"],
+[id*="adblock-wall"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

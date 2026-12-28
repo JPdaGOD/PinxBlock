@@ -1,7 +1,7 @@
 ﻿{
     "manifest_version":  3,
     "name":  "PinxBlock",
-    "version": "3.1",
+    "version":  "4.0",
     "description":  "Custom network, DOM, and video stream ad blocker with element picker.",
     "icons":  {
                   "16":  "icon16.png",
@@ -64,5 +64,14 @@
                                      }
                                  ],
     "author":  "JPdaGOD / J.Pinx Productions",
-    "homepage_url":  "https://github.com/JPdaGOD/PinxBlock"
+    "homepage_url":  "https://github.com/JPdaGOD/PinxBlock",
+    "commands":  {
+                     "trigger-zapper":  {
+                                            "suggested_key":  {
+                                                                  "default":  "Alt+Z",
+                                                                  "mac":  "Alt+Z"
+                                                              },
+                                            "description":  "Zap Element on Page"
+                                        }
+                 }
 }

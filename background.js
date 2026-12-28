@@ -253,3 +253,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
+
+const tabCounts = {};
+
+if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
+  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
+    const tabId = info.request && info.request.tabId;
+    if (typeof tabId === "number" && tabId >= 0) {
+      tabCounts[tabId] = (tabCounts[tabId] || 0) + 1;
+      chrome.action.setBadgeBackgroundColor({ color: "#ff2e93", tabId });
+      chrome.action.setBadgeText({ text: String(tabCounts[tabId]), tabId });
+    }
+  });
+}
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === "loading") {
+    tabCounts[tabId] = 0;
+    chrome.action.setBadgeText({ text: "", tabId });
+  }
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  delete tabCounts[tabId];
+});
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === "trigger-zapper") {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs[0] && tabs[0].id) {
+        chrome.tabs.sendMessage(tabs[0].id, { type: "START_PICKER" });
+      }
+    });
+  }
+});

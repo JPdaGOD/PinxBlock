@@ -211,3 +211,50 @@ if (updateRulesBtn) {
     });
   });
 }
+
+const exportBtn = document.getElementById("exportRulesBtn");
+const importBtn = document.getElementById("importRulesBtn");
+const importInput = document.getElementById("importFileInput");
+
+if (exportBtn) {
+  exportBtn.addEventListener("click", () => {
+    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors"], (res) => {
+      const payload = JSON.stringify({
+        pinxblock_backup: "v4.0",
+        whitelist: res.whitelist || [],
+        customDomains: res.customDomains || [],
+        customSelectors: res.customSelectors || {}
+      }, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pinxblock-rules-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  });
+}
+
+if (importBtn && importInput) {
+  importBtn.addEventListener("click", () => importInput.click());
+  importInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        chrome.storage.local.set({
+          whitelist: Array.isArray(data.whitelist) ? data.whitelist : [],
+          customDomains: Array.isArray(data.customDomains) ? data.customDomains : [],
+          customSelectors: data.customSelectors && typeof data.customSelectors === "object" ? data.customSelectors : {}
+        }, () => {
+          refreshState();
+          if (currentTabId) chrome.tabs.reload(currentTabId);
+        });
+      } catch (err) {}
+    };
+    reader.readAsText(file);
+  });
+}

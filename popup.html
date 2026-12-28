@@ -172,12 +172,18 @@
   <div id="rulesDrawer" class="drawer">
     <button id="updateRulesBtn" class="secondary" style="margin-bottom: 4px; font-size: 11px;">Check for Rule Updates</button>
     <div id="updateStatus" style="font-size: 10px; color: #888; text-align: center; margin-bottom: 6px;">Filter list: Built-in</div>
+        <div style="display:flex; gap:4px; margin-bottom:6px;">
+      <button id="exportRulesBtn" class="secondary" style="margin:0; padding:5px; font-size:10px;">Export JSON</button>
+      <button id="importRulesBtn" class="secondary" style="margin:0; padding:5px; font-size:10px;">Import JSON</button>
+      <input type="file" id="importFileInput" accept=".json" style="display:none;">
+    </div>
     <div id="rulesListContainer"></div>
   </div>
 
   <script src="popup.js"></script>
 </body>
 </html>
+
 
 
 
