@@ -278,7 +278,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   delete tabCounts[tabId];
 });
 
-chrome.commands.onCommand.addListener((command) => {
+if (chrome.commands && chrome.commands.onCommand) chrome.commands.onCommand.addListener((command) => {
   if (command === "trigger-zapper") {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (tabs[0] && tabs[0].id) {
@@ -287,3 +287,4 @@ chrome.commands.onCommand.addListener((command) => {
     });
   }
 });
+

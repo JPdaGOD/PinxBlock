@@ -13,7 +13,8 @@
                         "declarativeNetRequestFeedback",
                         "storage",
                         "tabs",
-                        "alarms"
+                        "alarms",
+                        "commands"
                     ],
     "host_permissions":  [
                              "\u003call_urls\u003e"
