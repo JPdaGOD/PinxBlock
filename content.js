@@ -160,3 +160,74 @@ setInterval(() => {
     }
   }
 }, 1500);
+
+// --- v5.0: YouTube SponsorBlock API Skipper & Twitch Bonus Chest Collector ---
+(function() {
+  const host = window.location.hostname;
+
+  // 1. Twitch Channel Points Auto-Collector
+  if (host.includes("twitch.tv")) {
+    setInterval(() => {
+      const bonusBtn = document.querySelector('[aria-label="Claim Bonus"], .claimable-bonus__icon');
+      if (bonusBtn) {
+        const clickable = bonusBtn.closest("button") || bonusBtn;
+        clickable.click();
+      }
+    }, 5000);
+  }
+
+  // 2. YouTube SponsorBlock Segment Skipper
+  if (host.includes("youtube.com")) {
+    let cachedVideoId = "";
+    let skipSegments = [];
+
+    async function loadSponsorSegments(videoId) {
+      if (!videoId || videoId === cachedVideoId) return;
+      cachedVideoId = videoId;
+      skipSegments = [];
+      try {
+        const apiUrl = "https://" + "sponsor.ajay.app" + "/api/skipSegments?videoID=" + encodeURIComponent(videoId) + "&categories=[\"sponsor\",\"selfpromo\",\"interaction\",\"intro\"]";
+        const res = await fetch(apiUrl);
+        if (res.ok) {
+          const data = await res.json();
+          skipSegments = data.map(item => item.segment);
+        }
+      } catch (e) {}
+    }
+
+    setInterval(() => {
+      const params = new URLSearchParams(window.location.search);
+      const vid = params.get("v");
+      if (vid && vid !== cachedVideoId) {
+        loadSponsorSegments(vid);
+      }
+
+      const video = document.querySelector("video");
+      if (video && skipSegments.length > 0 && !video.paused) {
+        const now = video.currentTime;
+        for (const [start, end] of skipSegments) {
+          if (now >= start && now < end - 0.5) {
+            video.currentTime = end;
+            break;
+          }
+        }
+      }
+    }, 800);
+  }
+})();
+
+// --- YouTube Anti-Adblock Wall Remover & Auto-Play ---
+if (window.location.hostname.includes("youtube.com")) {
+  setInterval(() => {
+    const wall = document.querySelector("ytd-enforcement-message-view-model");
+    if (wall) {
+      const dialog = wall.closest("tp-yt-paper-dialog") || wall;
+      dialog.remove();
+      document.querySelectorAll("tp-yt-iron-overlay-backdrop").forEach(b => b.remove());
+      const video = document.querySelector("video");
+      if (video && video.paused) {
+        video.play().catch(() => {});
+      }
+    }
+  }, 500);
+}

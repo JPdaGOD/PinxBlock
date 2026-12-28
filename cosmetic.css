@@ -27,3 +27,13 @@ ytd-banner-promo-renderer, iframe[src*="doubleclick"], iframe[src*="googlesyndic
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* YouTube Anti-Adblock Enforcement Wall Defuser */
+ytd-enforcement-message-view-model,
+tp-yt-paper-dialog:has(ytd-enforcement-message-view-model),
+tp-yt-iron-overlay-backdrop {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

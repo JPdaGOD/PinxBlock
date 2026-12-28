@@ -1,7 +1,7 @@
 ﻿{
     "manifest_version":  3,
     "name":  "PinxBlock",
-    "version":  "5.0",
+    "version":  "5.1",
     "description":  "Custom network, DOM, and video stream ad blocker with element picker.",
     "icons":  {
                   "16":  "icon16.png",
@@ -18,7 +18,7 @@
                         "contextMenus"
                     ],
     "host_permissions":  [
-                             "<all_urls>"
+                             "\u003call_urls\u003e"
                          ],
     "background":  {
                        "service_worker":  "background.js"
@@ -43,7 +43,7 @@
     "content_scripts":  [
                             {
                                 "matches":  [
-                                                "<all_urls>"
+                                                "\u003call_urls\u003e"
                                             ],
                                 "css":  [
                                             "cosmetic.css"
@@ -61,7 +61,7 @@
                                                            "inject.js"
                                                        ],
                                          "matches":  [
-                                                         "<all_urls>"
+                                                         "\u003call_urls\u003e"
                                                      ]
                                      }
                                  ],
@@ -77,4 +77,3 @@
                                         }
                  }
 }
-
