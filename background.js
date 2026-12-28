@@ -1,51 +1,29 @@
 ﻿let blockedCount = 0;
-const tabCounts = {};
+let forceTwitchBackup = false;
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.action.setBadgeBackgroundColor({ color: "#ff2e93" });
-  chrome.action.setBadgeTextColor({ color: "#ffffff" });
-  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors"], (res) => {
+  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors", "forceTwitchBackup"], (res) => {
+    forceTwitchBackup = !!res.forceTwitchBackup;
     chrome.storage.local.set({
       enabled: res.enabled !== undefined ? res.enabled : true,
       blockedCount: res.blockedCount || 0,
       whitelist: res.whitelist || [],
       customDomains: res.customDomains || [],
-      customSelectors: res.customSelectors || {}
+      customSelectors: res.customSelectors || {},
+      forceTwitchBackup
     });
+    syncDynamicRules(res.whitelist || [], res.customDomains || [], forceTwitchBackup);
   });
-});
-
-function updateTabBadge(tabId) {
-  if (!tabId || tabId < 0) return;
-  const count = tabCounts[tabId] || 0;
-  chrome.action.setBadgeBackgroundColor({ color: "#ff2e93", tabId });
-  chrome.action.setBadgeText({ text: count > 0 ? String(count) : "", tabId });
-}
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === "loading") {
-    tabCounts[tabId] = 0;
-    updateTabBadge(tabId);
-  }
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  delete tabCounts[tabId];
 });
 
 if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
-  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
+  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener(() => {
     blockedCount++;
     chrome.storage.local.set({ blockedCount });
-    const tabId = info.request && info.request.tabId;
-    if (tabId && tabId > 0) {
-      tabCounts[tabId] = (tabCounts[tabId] || 0) + 1;
-      updateTabBadge(tabId);
-    }
   });
 }
 
-async function syncDynamicRules(whitelist = [], customDomains = []) {
+async function syncDynamicRules(whitelist = [], customDomains = [], forceBackup = false) {
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map(r => r.id);
 
@@ -69,9 +47,34 @@ async function syncDynamicRules(whitelist = [], customDomains = []) {
     }
   }));
 
+  const extraRules = [];
+  if (forceBackup) {
+    extraRules.push({
+      id: 300000,
+      priority: 80,
+      action: {
+        type: "redirect",
+        redirect: {
+          transform: {
+            queryTransform: {
+              addOrReplaceParams: [
+                { key: "player_type", value: "embed" },
+                { key: "platform", value: "web" }
+              ]
+            }
+          }
+        }
+      },
+      condition: {
+        urlFilter: "||usher.ttvnw.net/api/channel/hls/",
+        resourceTypes: ["xmlhttprequest", "other"]
+      }
+    });
+  }
+
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds,
-    addRules: [...allowRules, ...blockRules]
+    addRules: [...allowRules, ...blockRules, ...extraRules]
   });
 }
 
@@ -87,13 +90,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "TOGGLE_SITE") {
-    chrome.storage.local.get(["whitelist", "customDomains"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
       let whitelist = res.whitelist || [];
       const domain = msg.domain;
       whitelist = whitelist.includes(domain)
         ? whitelist.filter(d => d !== domain)
         : [...whitelist, domain];
-      await syncDynamicRules(whitelist, res.customDomains || []);
+      await syncDynamicRules(whitelist, res.customDomains || [], !!res.forceTwitchBackup);
       chrome.storage.local.set({ whitelist }, () => sendResponse({ whitelist }));
     });
     return true;
@@ -115,10 +118,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       });
     } else {
       const cleanDomain = raw.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
-      chrome.storage.local.get(["whitelist", "customDomains"], async (res) => {
+      chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
         const domains = res.customDomains || [];
         if (!domains.includes(cleanDomain)) domains.push(cleanDomain);
-        await syncDynamicRules(res.whitelist || [], domains);
+        await syncDynamicRules(res.whitelist || [], domains, !!res.forceTwitchBackup);
         chrome.storage.local.set({ customDomains: domains }, () => sendResponse({ type: "domain" }));
       });
     }
@@ -126,17 +129,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "REMOVE_RULE") {
-    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors", "forceTwitchBackup"], async (res) => {
       let whitelist = res.whitelist || [];
       let customDomains = res.customDomains || [];
       let customSelectors = res.customSelectors || {};
 
       if (msg.category === "whitelist") {
         whitelist = whitelist.filter(d => d !== msg.value);
-        await syncDynamicRules(whitelist, customDomains);
+        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup);
       } else if (msg.category === "domain") {
         customDomains = customDomains.filter(d => d !== msg.value);
-        await syncDynamicRules(whitelist, customDomains);
+        await syncDynamicRules(whitelist, customDomains, !!res.forceTwitchBackup);
       } else if (msg.category === "selector") {
         const host = msg.host;
         if (customSelectors[host]) {
@@ -152,36 +155,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === "IMPORT_RULES") {
-    const data = msg.data || {};
-    const whitelist = Array.isArray(data.whitelist) ? data.whitelist : [];
-    const customDomains = Array.isArray(data.customDomains) ? data.customDomains : [];
-    const customSelectors = (data.customSelectors && typeof data.customSelectors === "object") ? data.customSelectors : {};
-
-    syncDynamicRules(whitelist, customDomains).then(() => {
-      chrome.storage.local.set({ whitelist, customDomains, customSelectors }, () => {
-        sendResponse({ status: "imported" });
+  if (msg.type === "TOGGLE_FORCE_BACKUP") {
+    chrome.storage.local.get(["whitelist", "customDomains", "forceTwitchBackup"], async (res) => {
+      const nextForce = !res.forceTwitchBackup;
+      forceTwitchBackup = nextForce;
+      await syncDynamicRules(res.whitelist || [], res.customDomains || [], nextForce);
+      chrome.storage.local.set({ forceTwitchBackup: nextForce }, () => {
+        sendResponse({ active: nextForce });
       });
     });
     return true;
   }
-});
 
-const activeSwapTabs = {};
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  delete activeSwapTabs[tabId];
-});
-
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg.type === "STREAM_SWAP_STATUS" && sender.tab) {
-    activeSwapTabs[sender.tab.id] = {
-      active: !!msg.active,
-      channel: msg.channel || ""
-    };
-  }
   if (msg.type === "GET_SWAP_STATUS") {
-    sendResponse(activeSwapTabs[msg.tabId] || { active: false, channel: "" });
+    chrome.storage.local.get(["forceTwitchBackup"], (res) => {
+      sendResponse({ active: !!res.forceTwitchBackup });
+    });
     return true;
   }
 });

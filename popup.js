@@ -1,14 +1,11 @@
 ﻿const btn = document.getElementById("toggleBtn");
 const siteBtn = document.getElementById("siteBtn");
 const pickerBtn = document.getElementById("pickerBtn");
+const forceBackupBtn = document.getElementById("forceBackupBtn");
 const customInput = document.getElementById("customInput");
 const addBtn = document.getElementById("addBtn");
 const manageBtn = document.getElementById("manageBtn");
 const rulesDrawer = document.getElementById("rulesDrawer");
-const rulesList = document.getElementById("rulesList");
-const exportBtn = document.getElementById("exportBtn");
-const importBtn = document.getElementById("importBtn");
-const importFile = document.getElementById("importFile");
 const countEl = document.getElementById("count");
 
 let currentTabId = null;
@@ -19,6 +16,9 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     currentTabId = tabs[0].id;
     if (tabs[0].url && tabs[0].url.startsWith("http")) {
       currentDomain = new URL(tabs[0].url).hostname;
+      if (currentDomain.includes("twitch.tv") && forceBackupBtn) {
+        forceBackupBtn.style.display = "block";
+      }
     } else {
       siteBtn.style.display = "none";
       pickerBtn.style.display = "none";
@@ -28,7 +28,7 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
 });
 
 function refreshState() {
-  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors"], (res) => {
+  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors", "forceTwitchBackup"], (res) => {
     const isEnabled = res.enabled !== false;
     const whitelist = res.whitelist || [];
     const customDomains = res.customDomains || [];
@@ -36,9 +36,23 @@ function refreshState() {
 
     updateUI(isEnabled);
     updateSiteUI(whitelist.includes(currentDomain));
+    updateSwapUI(!!res.forceTwitchBackup && currentDomain.includes("twitch.tv"));
     countEl.textContent = (res.blockedCount || 0).toLocaleString();
     renderRulesDrawer(whitelist, customDomains, customSelectors);
   });
+}
+
+function updateSwapUI(isActive) {
+  const pill = document.getElementById("swapStatus");
+  const text = document.getElementById("swapText");
+  if (pill) {
+    pill.classList.toggle("active", isActive);
+    if (text) text.textContent = "Embed Backup Stream Active";
+  }
+  if (forceBackupBtn) {
+    forceBackupBtn.textContent = isActive ? "Backup Stream: ON" : "Force Backup Stream";
+    forceBackupBtn.classList.toggle("whitelisted", isActive);
+  }
 }
 
 function renderRulesDrawer(whitelist, customDomains, customSelectors) {
@@ -49,32 +63,32 @@ function renderRulesDrawer(whitelist, customDomains, customSelectors) {
 
   const totalCount = whitelist.length + customDomains.length + selectorEntries.length;
   manageBtn.textContent = `Manage Rules & Whitelist (${totalCount})`;
-  rulesList.innerHTML = "";
+  rulesDrawer.innerHTML = "";
 
   if (totalCount === 0) {
-    rulesList.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
+    rulesDrawer.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
     return;
   }
 
   if (whitelist.length > 0) {
-    rulesList.appendChild(makeTitle("Whitelisted Sites"));
+    rulesDrawer.appendChild(makeTitle("Whitelisted Sites"));
     whitelist.forEach(domain => {
-      rulesList.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
+      rulesDrawer.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
     });
   }
 
   if (customDomains.length > 0) {
-    rulesList.appendChild(makeTitle("Blocked Domains"));
+    rulesDrawer.appendChild(makeTitle("Blocked Domains"));
     customDomains.forEach(domain => {
-      rulesList.appendChild(makeRow(domain, () => removeRule("domain", domain)));
+      rulesDrawer.appendChild(makeRow(domain, () => removeRule("domain", domain)));
     });
   }
 
   if (selectorEntries.length > 0) {
-    rulesList.appendChild(makeTitle("Zapped Elements"));
+    rulesDrawer.appendChild(makeTitle("Zapped Elements"));
     selectorEntries.forEach(item => {
       const label = item.host === "*" ? item.sel : `${item.host}: ${item.sel}`;
-      rulesList.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
+      rulesDrawer.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
     });
   }
 }
@@ -116,42 +130,6 @@ manageBtn.addEventListener("click", () => {
   rulesDrawer.classList.toggle("open");
 });
 
-exportBtn.addEventListener("click", () => {
-  chrome.storage.local.get(["whitelist", "customDomains", "customSelectors"], (res) => {
-    const payload = JSON.stringify({
-      whitelist: res.whitelist || [],
-      customDomains: res.customDomains || [],
-      customSelectors: res.customSelectors || {}
-    }, null, 2);
-    const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "pinxblock-backup.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-});
-
-importBtn.addEventListener("click", () => importFile.click());
-
-importFile.addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      chrome.runtime.sendMessage({ type: "IMPORT_RULES", data: parsed }, () => {
-        refreshState();
-        if (currentTabId) chrome.tabs.reload(currentTabId);
-      });
-    } catch (err) {}
-  };
-  reader.readAsText(file);
-  importFile.value = "";
-});
-
 btn.addEventListener("click", () => {
   chrome.storage.local.get(["enabled"], (res) => {
     const nextState = !(res.enabled !== false);
@@ -169,6 +147,15 @@ siteBtn.addEventListener("click", () => {
     if (currentTabId) chrome.tabs.reload(currentTabId);
   });
 });
+
+if (forceBackupBtn) {
+  forceBackupBtn.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "TOGGLE_FORCE_BACKUP" }, (res) => {
+      updateSwapUI(res && res.active);
+      if (currentTabId) chrome.tabs.reload(currentTabId);
+    });
+  });
+}
 
 pickerBtn.addEventListener("click", () => {
   if (!currentTabId) return;
@@ -194,34 +181,4 @@ function updateUI(enabled) {
 function updateSiteUI(isWhitelisted) {
   siteBtn.textContent = isWhitelisted ? `Whitelisted: ${currentDomain}` : `Whitelist: ${currentDomain}`;
   siteBtn.className = isWhitelisted ? "secondary whitelisted" : "secondary";
-}
-
-function checkSwapStatus() {
-  if (!currentTabId) return;
-  chrome.runtime.sendMessage({ type: "GET_SWAP_STATUS", tabId: currentTabId }, (res) => {
-    const pill = document.getElementById("swapStatus");
-    const text = document.getElementById("swapText");
-    if (pill && res && res.active) {
-      pill.classList.add("active");
-      text.textContent = res.channel ? `Backup Stream: ${res.channel}` : "Backup Stream Active";
-    } else if (pill) {
-      pill.classList.remove("active");
-    }
-  });
-}
-setTimeout(checkSwapStatus, 100);
-
-const forceBackupBtn = document.getElementById("forceBackupBtn");
-if (forceBackupBtn) {
-  setTimeout(() => {
-    if (currentDomain && currentDomain.includes("twitch.tv")) {
-      forceBackupBtn.style.display = "block";
-    }
-  }, 80);
-
-  forceBackupBtn.addEventListener("click", () => {
-    if (!currentTabId) return;
-    chrome.tabs.sendMessage(currentTabId, { type: "FORCE_BACKUP_STREAM" });
-    setTimeout(checkSwapStatus, 400);
-  });
 }
