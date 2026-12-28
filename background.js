@@ -288,3 +288,81 @@ if (chrome.commands && chrome.commands.onCommand) chrome.commands.onCommand.addL
   }
 });
 
+
+// --- v5.0: URL Tracking Stripper, Context Menu Zapper & 15m Snooze ---
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "pinxblock-zap",
+      title: "PinxBlock: Zap This Element",
+      contexts: ["all"]
+    });
+  });
+});
+
+if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === "pinxblock-zap" && tab && tab.id) {
+      chrome.tabs.sendMessage(tab.id, { type: "START_PICKER" });
+    }
+  });
+}
+
+async function applyTrackingStripperRule(enable) {
+  const removeRuleIds = [400000];
+  const addRules = enable ? [{
+    id: 400000,
+    priority: 40,
+    action: {
+      type: "redirect",
+      redirect: {
+        transform: {
+          queryTransform: {
+            removeParams: [
+              "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+              "fbclid", "gclid", "msclkid", "mc_eid", "si"
+            ]
+          }
+        }
+      }
+    },
+    condition: {
+      urlFilter: "*",
+      resourceTypes: ["main_frame"]
+    }
+  }] : [];
+
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  applyTrackingStripperRule(true);
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "pinxSnoozeEnd") {
+    chrome.declarativeNetRequest.updateEnabledRulesets({
+      enableRulesetIds: ["ruleset_1"],
+      disableRulesetIds: []
+    });
+    applyTrackingStripperRule(true);
+    chrome.storage.local.set({ enabled: true, snoozeUntil: 0 });
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === "SNOOZE_15M") {
+    const wakeTime = Date.now() + 15 * 60 * 1000;
+    chrome.declarativeNetRequest.updateEnabledRulesets({
+      enableRulesetIds: [],
+      disableRulesetIds: ["ruleset_1"]
+    });
+    applyTrackingStripperRule(false);
+    chrome.alarms.create("pinxSnoozeEnd", { delayInMinutes: 15 });
+    chrome.storage.local.set({ enabled: false, snoozeUntil: wakeTime }, () => {
+      sendResponse({ snoozeUntil: wakeTime });
+    });
+    return true;
+  }
+});
+
