@@ -1,6 +1,9 @@
 ﻿let blockedCount = 0;
+const tabCounts = {};
 
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.action.setBadgeBackgroundColor({ color: "#ff2e93" });
+  chrome.action.setBadgeTextColor({ color: "#ffffff" });
   chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors"], (res) => {
     chrome.storage.local.set({
       enabled: res.enabled !== undefined ? res.enabled : true,
@@ -12,10 +15,33 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
+function updateTabBadge(tabId) {
+  if (!tabId || tabId < 0) return;
+  const count = tabCounts[tabId] || 0;
+  chrome.action.setBadgeBackgroundColor({ color: "#ff2e93", tabId });
+  chrome.action.setBadgeText({ text: count > 0 ? String(count) : "", tabId });
+}
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === "loading") {
+    tabCounts[tabId] = 0;
+    updateTabBadge(tabId);
+  }
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  delete tabCounts[tabId];
+});
+
 if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
-  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener(() => {
+  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
     blockedCount++;
     chrome.storage.local.set({ blockedCount });
+    const tabId = info.request && info.request.tabId;
+    if (tabId && tabId > 0) {
+      tabCounts[tabId] = (tabCounts[tabId] || 0) + 1;
+      updateTabBadge(tabId);
+    }
   });
 }
 
@@ -121,6 +147,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       chrome.storage.local.set({ whitelist, customDomains, customSelectors }, () => {
         sendResponse({ whitelist, customDomains, customSelectors });
+      });
+    });
+    return true;
+  }
+
+  if (msg.type === "IMPORT_RULES") {
+    const data = msg.data || {};
+    const whitelist = Array.isArray(data.whitelist) ? data.whitelist : [];
+    const customDomains = Array.isArray(data.customDomains) ? data.customDomains : [];
+    const customSelectors = (data.customSelectors && typeof data.customSelectors === "object") ? data.customSelectors : {};
+
+    syncDynamicRules(whitelist, customDomains).then(() => {
+      chrome.storage.local.set({ whitelist, customDomains, customSelectors }, () => {
+        sendResponse({ status: "imported" });
       });
     });
     return true;

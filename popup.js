@@ -5,6 +5,10 @@ const customInput = document.getElementById("customInput");
 const addBtn = document.getElementById("addBtn");
 const manageBtn = document.getElementById("manageBtn");
 const rulesDrawer = document.getElementById("rulesDrawer");
+const rulesList = document.getElementById("rulesList");
+const exportBtn = document.getElementById("exportBtn");
+const importBtn = document.getElementById("importBtn");
+const importFile = document.getElementById("importFile");
 const countEl = document.getElementById("count");
 
 let currentTabId = null;
@@ -45,32 +49,32 @@ function renderRulesDrawer(whitelist, customDomains, customSelectors) {
 
   const totalCount = whitelist.length + customDomains.length + selectorEntries.length;
   manageBtn.textContent = `Manage Rules & Whitelist (${totalCount})`;
-  rulesDrawer.innerHTML = "";
+  rulesList.innerHTML = "";
 
   if (totalCount === 0) {
-    rulesDrawer.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
+    rulesList.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
     return;
   }
 
   if (whitelist.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Whitelisted Sites"));
+    rulesList.appendChild(makeTitle("Whitelisted Sites"));
     whitelist.forEach(domain => {
-      rulesDrawer.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
+      rulesList.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
     });
   }
 
   if (customDomains.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Blocked Domains"));
+    rulesList.appendChild(makeTitle("Blocked Domains"));
     customDomains.forEach(domain => {
-      rulesDrawer.appendChild(makeRow(domain, () => removeRule("domain", domain)));
+      rulesList.appendChild(makeRow(domain, () => removeRule("domain", domain)));
     });
   }
 
   if (selectorEntries.length > 0) {
-    rulesDrawer.appendChild(makeTitle("Zapped Elements"));
+    rulesList.appendChild(makeTitle("Zapped Elements"));
     selectorEntries.forEach(item => {
       const label = item.host === "*" ? item.sel : `${item.host}: ${item.sel}`;
-      rulesDrawer.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
+      rulesList.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
     });
   }
 }
@@ -110,6 +114,42 @@ function removeRule(category, value, host = "") {
 
 manageBtn.addEventListener("click", () => {
   rulesDrawer.classList.toggle("open");
+});
+
+exportBtn.addEventListener("click", () => {
+  chrome.storage.local.get(["whitelist", "customDomains", "customSelectors"], (res) => {
+    const payload = JSON.stringify({
+      whitelist: res.whitelist || [],
+      customDomains: res.customDomains || [],
+      customSelectors: res.customSelectors || {}
+    }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pinxblock-backup.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+});
+
+importBtn.addEventListener("click", () => importFile.click());
+
+importFile.addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      chrome.runtime.sendMessage({ type: "IMPORT_RULES", data: parsed }, () => {
+        refreshState();
+        if (currentTabId) chrome.tabs.reload(currentTabId);
+      });
+    } catch (err) {}
+  };
+  reader.readAsText(file);
+  importFile.value = "";
 });
 
 btn.addEventListener("click", () => {

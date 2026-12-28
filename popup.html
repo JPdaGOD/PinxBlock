@@ -44,7 +44,7 @@
     button.secondary:hover { border-color: #ff2e93; }
     button.whitelisted { border-color: #ff2e93; color: #ff2e93; }
     .custom-row { display: flex; gap: 6px; margin-bottom: 8px; }
-    input {
+    input[type="text"] {
       flex: 1;
       padding: 7px 8px;
       border-radius: 6px;
@@ -54,7 +54,7 @@
       font-size: 11px;
       outline: none;
     }
-    input:focus { border-color: #ff2e93; }
+    input[type="text"]:focus { border-color: #ff2e93; }
     .add-btn { width: auto; padding: 7px 12px; margin: 0; font-size: 12px; }
     .drawer {
       display: none;
@@ -63,11 +63,30 @@
       border: 1px solid #2a2a35;
       border-radius: 6px;
       padding: 8px;
-      max-height: 150px;
-      overflow-y: auto;
       font-size: 11px;
     }
     .drawer.open { display: block; }
+    .rules-list {
+      max-height: 130px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+    }
+    .io-row {
+      display: flex;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #262630;
+    }
+    .io-btn {
+      flex: 1;
+      padding: 6px;
+      margin: 0;
+      font-size: 11px;
+      background: #22222b;
+      border: 1px solid #353542;
+      color: #ddd;
+    }
+    .io-btn:hover { border-color: #ff2e93; color: #fff; }
     .drawer-title {
       color: #ff2e93;
       font-weight: 700;
@@ -119,7 +138,14 @@
   </div>
 
   <button id="manageBtn" class="secondary" style="margin-bottom: 6px;">Manage Rules &amp; Whitelist (0)</button>
-  <div id="rulesDrawer" class="drawer"></div>
+  <div id="rulesDrawer" class="drawer">
+    <div id="rulesList" class="rules-list"></div>
+    <div class="io-row">
+      <button id="exportBtn" class="io-btn">Export JSON</button>
+      <button id="importBtn" class="io-btn">Import JSON</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;">
+    </div>
+  </div>
 
   <script src="popup.js"></script>
 </body>
