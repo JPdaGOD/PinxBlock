@@ -1,5 +1,4 @@
-﻿<p align="center"><img src="icon128.png" alt="PinxBlock Logo" width="110"></p>
-<h1 align="center">PinxBlock</h1>
+﻿<p align="center"><img src="repo-promo.jpg" alt="PinxBlock Banner" width="100%"></p>
 <p align="center"><img src="https://shields.io" alt="Version v4.0"> <img src="https://shields.io" alt="Manifest V3"> <img src="https://shields.io" alt="MIT License"></p>
 <p align="center"><strong>Manifest V3 Chrome ad blocker with auto-syncing network rules, anti-adblock defuser, cookie banner killer, instant element zapper hotkey, and Twitch/YouTube stream patching.</strong></p>
 
