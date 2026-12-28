@@ -135,3 +135,12 @@ chrome.storage.local.get(["enabled", "whitelist", "customSelectors"], (res) => {
   }
   window.addEventListener("DOMContentLoaded", purgeAds);
 });
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window || !event.data || event.data.source !== "PINXBLOCK_STREAM_STATUS") return;
+  chrome.runtime.sendMessage({
+    type: "STREAM_SWAP_STATUS",
+    active: event.data.active,
+    channel: event.data.channel
+  });
+});

@@ -166,3 +166,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
+
+const activeSwapTabs = {};
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  delete activeSwapTabs[tabId];
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === "STREAM_SWAP_STATUS" && sender.tab) {
+    activeSwapTabs[sender.tab.id] = {
+      active: !!msg.active,
+      channel: msg.channel || ""
+    };
+  }
+  if (msg.type === "GET_SWAP_STATUS") {
+    sendResponse(activeSwapTabs[msg.tabId] || { active: false, channel: "" });
+    return true;
+  }
+});

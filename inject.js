@@ -14,6 +14,17 @@
   // 2. Twitch "Purple Screen" & Mid-Roll Backup Stream Swapper
   let backupPlaylistUrl = null;
   let lastChannel = null;
+  let lastSwapState = false;
+
+  function notifySwapState(active, channel) {
+    if (active === lastSwapState) return;
+    lastSwapState = active;
+    window.postMessage({
+      source: 'PINXBLOCK_STREAM_STATUS',
+      active: active,
+      channel: channel || ''
+    }, '*');
+  }
 
   async function getBackupPlaylist(channelName) {
     try {
@@ -54,19 +65,18 @@
   window.fetch = async function(...args) {
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
 
-    // Track current Twitch channel from Usher master playlist requests
     const usherMatch = url.match(/usher\.ttvnw\.net\/api\/channel\/hls\/([^.]+)\.m3u8/);
     if (usherMatch && usherMatch[1]) {
       const ch = usherMatch[1].toLowerCase();
       if (ch !== lastChannel) {
         lastChannel = ch;
         backupPlaylistUrl = null;
+        notifySwapState(false, ch);
       }
     }
 
     const response = await origFetch.apply(this, args);
 
-    // Inspect Twitch HLS media playlists for ad walls or stitched ads
     if (url.includes('.m3u8') && url.includes('ttvnw.net') && !url.includes('/api/channel/hls/')) {
       const text = await response.clone().text();
       const hasAds = text.includes('stitched-ad') || text.includes('Amazon') || text.includes('ad-signifier') || text.includes('commercial');
@@ -80,6 +90,7 @@
             const backupRes = await origFetch(backupPlaylistUrl);
             const backupText = await backupRes.text();
             if (backupText && !backupText.includes('stitched-ad')) {
+              notifySwapState(true, lastChannel);
               return new Response(backupText, {
                 status: 200,
                 statusText: 'OK',
@@ -91,7 +102,7 @@
           }
         }
 
-        // Fallback: strip ad tags directly if backup token isn't ready yet
+        notifySwapState(true, lastChannel);
         const cleaned = text
           .split('\n')
           .filter(line => !line.includes('stitched-ad') && !line.includes('ad-signifier'))
@@ -101,6 +112,8 @@
           statusText: response.statusText,
           headers: response.headers
         });
+      } else if (!hasAds && lastSwapState) {
+        notifySwapState(false, lastChannel);
       }
     }
 

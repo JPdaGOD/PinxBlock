@@ -120,11 +120,41 @@
     }
     .del-btn:hover { background: #ff2e93; color: #fff; }
     .empty-msg { color: #777; font-style: italic; text-align: center; padding: 6px 0; }
+      .swap-pill {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: rgba(255, 46, 147, 0.14);
+      border: 1px solid #ff2e93;
+      color: #ff69b4;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin: 4px auto 8px;
+      width: fit-content;
+      box-shadow: 0 0 10px rgba(255, 46, 147, 0.35);
+    }
+    .swap-pill.active { display: inline-flex; }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff2e93;
+      box-shadow: 0 0 6px #ff2e93;
+      animation: pinxPulse 1.2s infinite;
+    }
+    @keyframes pinxPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
   </style>
 </head>
 <body>
   <img src="icon128.png" class="logo" alt="PinxBlock">
-  <h2>PinxBlock</h2>
+    <h2>PinxBlock</h2>
+  <div id="swapStatus" class="swap-pill"><span class="pulse-dot"></span><span id="swapText">Backup Stream Active</span></div>
   <div class="count" id="count">0</div>
   <div class="label">Network Requests Blocked</div>
 
@@ -150,3 +180,4 @@
   <script src="popup.js"></script>
 </body>
 </html>
+

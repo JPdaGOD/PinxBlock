@@ -195,3 +195,18 @@ function updateSiteUI(isWhitelisted) {
   siteBtn.textContent = isWhitelisted ? `Whitelisted: ${currentDomain}` : `Whitelist: ${currentDomain}`;
   siteBtn.className = isWhitelisted ? "secondary whitelisted" : "secondary";
 }
+
+function checkSwapStatus() {
+  if (!currentTabId) return;
+  chrome.runtime.sendMessage({ type: "GET_SWAP_STATUS", tabId: currentTabId }, (res) => {
+    const pill = document.getElementById("swapStatus");
+    const text = document.getElementById("swapText");
+    if (pill && res && res.active) {
+      pill.classList.add("active");
+      text.textContent = res.channel ? `Backup Stream: ${res.channel}` : "Backup Stream Active";
+    } else if (pill) {
+      pill.classList.remove("active");
+    }
+  });
+}
+setTimeout(checkSwapStatus, 100);
