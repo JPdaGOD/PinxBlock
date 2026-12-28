@@ -144,3 +144,9 @@ window.addEventListener("message", (event) => {
     channel: event.data.channel
   });
 });
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg.type === "FORCE_BACKUP_STREAM") {
+    window.postMessage({ source: "PINXBLOCK_FORCE_BACKUP" }, "*");
+  }
+});

@@ -11,10 +11,11 @@
     return data;
   };
 
-  // 2. Twitch "Purple Screen" & Mid-Roll Backup Stream Swapper
+  // 2. Twitch "Purple Screen" & Manual Backup Stream Swapper
   let backupPlaylistUrl = null;
   let lastChannel = null;
   let lastSwapState = false;
+  let forceBackup = false;
 
   function notifySwapState(active, channel) {
     if (active === lastSwapState) return;
@@ -22,9 +23,32 @@
     window.postMessage({
       source: 'PINXBLOCK_STREAM_STATUS',
       active: active,
+      forced: forceBackup,
       channel: channel || ''
     }, '*');
   }
+
+  function detectChannelFromUrl() {
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    if (parts.length > 0 && !['directory', 'videos', 'settings', 'subscriptions', 'inventory', 'wallet'].includes(parts[0])) {
+      return parts[0].toLowerCase();
+    }
+    return null;
+  }
+
+  window.addEventListener('message', async (event) => {
+    if (event.source !== window || !event.data || event.data.source !== 'PINXBLOCK_FORCE_BACKUP') return;
+    forceBackup = !forceBackup;
+    if (!lastChannel) lastChannel = detectChannelFromUrl();
+
+    if (forceBackup && lastChannel) {
+      backupPlaylistUrl = await getBackupPlaylist(lastChannel);
+      notifySwapState(true, lastChannel);
+    } else {
+      backupPlaylistUrl = null;
+      notifySwapState(false, lastChannel);
+    }
+  });
 
   async function getBackupPlaylist(channelName) {
     try {
@@ -71,6 +95,7 @@
       if (ch !== lastChannel) {
         lastChannel = ch;
         backupPlaylistUrl = null;
+        forceBackup = false;
         notifySwapState(false, ch);
       }
     }
@@ -80,17 +105,19 @@
     if (url.includes('.m3u8') && url.includes('ttvnw.net') && !url.includes('/api/channel/hls/')) {
       const text = await response.clone().text();
       const hasAds = text.includes('stitched-ad') || text.includes('Amazon') || text.includes('ad-signifier') || text.includes('commercial');
+      const shouldSwap = (hasAds || forceBackup) && (lastChannel || detectChannelFromUrl());
 
-      if (hasAds && lastChannel) {
+      if (shouldSwap) {
+        const activeCh = lastChannel || detectChannelFromUrl();
         if (!backupPlaylistUrl) {
-          backupPlaylistUrl = await getBackupPlaylist(lastChannel);
+          backupPlaylistUrl = await getBackupPlaylist(activeCh);
         }
         if (backupPlaylistUrl) {
           try {
             const backupRes = await origFetch(backupPlaylistUrl);
             const backupText = await backupRes.text();
             if (backupText && !backupText.includes('stitched-ad')) {
-              notifySwapState(true, lastChannel);
+              notifySwapState(true, activeCh);
               return new Response(backupText, {
                 status: 200,
                 statusText: 'OK',
@@ -102,17 +129,19 @@
           }
         }
 
-        notifySwapState(true, lastChannel);
-        const cleaned = text
-          .split('\n')
-          .filter(line => !line.includes('stitched-ad') && !line.includes('ad-signifier'))
-          .join('\n');
-        return new Response(cleaned, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers
-        });
-      } else if (!hasAds && lastSwapState) {
+        if (hasAds) {
+          notifySwapState(true, activeCh);
+          const cleaned = text
+            .split('\n')
+            .filter(line => !line.includes('stitched-ad') && !line.includes('ad-signifier'))
+            .join('\n');
+          return new Response(cleaned, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+          });
+        }
+      } else if (!hasAds && !forceBackup && lastSwapState) {
         notifySwapState(false, lastChannel);
       }
     }

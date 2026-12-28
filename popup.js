@@ -210,3 +210,18 @@ function checkSwapStatus() {
   });
 }
 setTimeout(checkSwapStatus, 100);
+
+const forceBackupBtn = document.getElementById("forceBackupBtn");
+if (forceBackupBtn) {
+  setTimeout(() => {
+    if (currentDomain && currentDomain.includes("twitch.tv")) {
+      forceBackupBtn.style.display = "block";
+    }
+  }, 80);
+
+  forceBackupBtn.addEventListener("click", () => {
+    if (!currentTabId) return;
+    chrome.tabs.sendMessage(currentTabId, { type: "FORCE_BACKUP_STREAM" });
+    setTimeout(checkSwapStatus, 400);
+  });
+}
