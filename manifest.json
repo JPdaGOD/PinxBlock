@@ -1,7 +1,7 @@
 ﻿{
     "manifest_version":  3,
     "name":  "PinxBlock",
-    "version":  "3.0",
+    "version": "3.1",
     "description":  "Custom network, DOM, and video stream ad blocker with element picker.",
     "icons":  {
                   "16":  "icon16.png",
