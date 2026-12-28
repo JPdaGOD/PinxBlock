@@ -1,0 +1,31 @@
+﻿name: Weekly Filter List Update
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run filter list updater
+        run: python update_rules.py
+
+      - name: Commit and push updated rules.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add rules.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update ad filter rules" && git push)

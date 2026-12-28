@@ -1,7 +1,8 @@
-﻿chrome.storage.local.get(["enabled"], (res) => {
+﻿chrome.storage.local.get(["enabled", "whitelist"], (res) => {
   if (res.enabled === false) return;
+  const whitelist = res.whitelist || [];
+  if (whitelist.includes(window.location.hostname)) return;
 
-  // Inject stream patcher into page main world
   const script = document.createElement('script');
   script.src = chrome.runtime.getURL('inject.js');
   script.onload = () => script.remove();
@@ -24,11 +25,9 @@
       document.querySelectorAll(selector).forEach(el => el.remove());
     });
 
-    // Click skip button if present
     const skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, [class*="skip-ad"]');
     if (skipBtn) skipBtn.click();
 
-    // Fast-forward & mute any video ad currently playing
     const adShowing = document.querySelector('.ad-showing, .ad-interrupting');
     if (adShowing) {
       const video = document.querySelector('video');
