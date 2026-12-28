@@ -1,22 +1,115 @@
 ﻿const btn = document.getElementById("toggleBtn");
 const siteBtn = document.getElementById("siteBtn");
+const pickerBtn = document.getElementById("pickerBtn");
+const customInput = document.getElementById("customInput");
+const addBtn = document.getElementById("addBtn");
+const manageBtn = document.getElementById("manageBtn");
+const rulesDrawer = document.getElementById("rulesDrawer");
 const countEl = document.getElementById("count");
+
+let currentTabId = null;
 let currentDomain = "";
 
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  if (tabs[0] && tabs[0].url && tabs[0].url.startsWith("http")) {
-    currentDomain = new URL(tabs[0].url).hostname;
-  } else {
-    siteBtn.style.display = "none";
+  if (tabs[0]) {
+    currentTabId = tabs[0].id;
+    if (tabs[0].url && tabs[0].url.startsWith("http")) {
+      currentDomain = new URL(tabs[0].url).hostname;
+    } else {
+      siteBtn.style.display = "none";
+      pickerBtn.style.display = "none";
+    }
   }
+  refreshState();
+});
 
-  chrome.storage.local.get(["enabled", "blockedCount", "whitelist"], (res) => {
+function refreshState() {
+  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors"], (res) => {
     const isEnabled = res.enabled !== false;
     const whitelist = res.whitelist || [];
+    const customDomains = res.customDomains || [];
+    const customSelectors = res.customSelectors || {};
+
     updateUI(isEnabled);
     updateSiteUI(whitelist.includes(currentDomain));
     countEl.textContent = (res.blockedCount || 0).toLocaleString();
+    renderRulesDrawer(whitelist, customDomains, customSelectors);
   });
+}
+
+function renderRulesDrawer(whitelist, customDomains, customSelectors) {
+  let selectorEntries = [];
+  for (const [host, list] of Object.entries(customSelectors)) {
+    list.forEach(sel => selectorEntries.push({ host, sel }));
+  }
+
+  const totalCount = whitelist.length + customDomains.length + selectorEntries.length;
+  manageBtn.textContent = `Manage Rules & Whitelist (${totalCount})`;
+  rulesDrawer.innerHTML = "";
+
+  if (totalCount === 0) {
+    rulesDrawer.innerHTML = `<div class="empty-msg">No custom rules or whitelisted sites yet.</div>`;
+    return;
+  }
+
+  if (whitelist.length > 0) {
+    rulesDrawer.appendChild(makeTitle("Whitelisted Sites"));
+    whitelist.forEach(domain => {
+      rulesDrawer.appendChild(makeRow(domain, () => removeRule("whitelist", domain)));
+    });
+  }
+
+  if (customDomains.length > 0) {
+    rulesDrawer.appendChild(makeTitle("Blocked Domains"));
+    customDomains.forEach(domain => {
+      rulesDrawer.appendChild(makeRow(domain, () => removeRule("domain", domain)));
+    });
+  }
+
+  if (selectorEntries.length > 0) {
+    rulesDrawer.appendChild(makeTitle("Zapped Elements"));
+    selectorEntries.forEach(item => {
+      const label = item.host === "*" ? item.sel : `${item.host}: ${item.sel}`;
+      rulesDrawer.appendChild(makeRow(label, () => removeRule("selector", item.sel, item.host)));
+    });
+  }
+}
+
+function makeTitle(text) {
+  const div = document.createElement("div");
+  div.className = "drawer-title";
+  div.textContent = text;
+  return div;
+}
+
+function makeRow(labelText, onDelete) {
+  const row = document.createElement("div");
+  row.className = "rule-item";
+
+  const span = document.createElement("span");
+  span.className = "rule-text";
+  span.textContent = labelText;
+  span.title = labelText;
+
+  const del = document.createElement("button");
+  del.className = "del-btn";
+  del.textContent = "X";
+  del.onclick = onDelete;
+
+  row.appendChild(span);
+  row.appendChild(del);
+  return row;
+}
+
+function removeRule(category, value, host = "") {
+  chrome.runtime.sendMessage({ type: "REMOVE_RULE", category, value, host }, () => {
+    refreshState();
+    if (currentTabId) chrome.tabs.reload(currentTabId);
+  });
+}
+
+manageBtn.addEventListener("click", () => {
+  rulesDrawer.classList.toggle("open");
 });
 
 btn.addEventListener("click", () => {
@@ -24,16 +117,32 @@ btn.addEventListener("click", () => {
     const nextState = !(res.enabled !== false);
     chrome.runtime.sendMessage({ type: "TOGGLE_STATE", enabled: nextState }, () => {
       updateUI(nextState);
-      chrome.tabs.reload();
+      if (currentTabId) chrome.tabs.reload(currentTabId);
     });
   });
 });
 
 siteBtn.addEventListener("click", () => {
   if (!currentDomain) return;
-  chrome.runtime.sendMessage({ type: "TOGGLE_SITE", domain: currentDomain }, (res) => {
-    updateSiteUI(res.whitelist.includes(currentDomain));
-    chrome.tabs.reload();
+  chrome.runtime.sendMessage({ type: "TOGGLE_SITE", domain: currentDomain }, () => {
+    refreshState();
+    if (currentTabId) chrome.tabs.reload(currentTabId);
+  });
+});
+
+pickerBtn.addEventListener("click", () => {
+  if (!currentTabId) return;
+  chrome.tabs.sendMessage(currentTabId, { type: "START_PICKER" });
+  window.close();
+});
+
+addBtn.addEventListener("click", () => {
+  const val = customInput.value.trim();
+  if (!val) return;
+  chrome.runtime.sendMessage({ type: "ADD_CUSTOM_RULE", value: val, domain: currentDomain }, () => {
+    customInput.value = "";
+    refreshState();
+    if (currentTabId) chrome.tabs.reload(currentTabId);
   });
 });
 
@@ -44,5 +153,5 @@ function updateUI(enabled) {
 
 function updateSiteUI(isWhitelisted) {
   siteBtn.textContent = isWhitelisted ? `Whitelisted: ${currentDomain}` : `Whitelist: ${currentDomain}`;
-  siteBtn.className = isWhitelisted ? "site-btn whitelisted" : "site-btn";
+  siteBtn.className = isWhitelisted ? "secondary whitelisted" : "secondary";
 }

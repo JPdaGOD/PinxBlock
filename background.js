@@ -1,7 +1,15 @@
 ﻿let blockedCount = 0;
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.set({ enabled: true, blockedCount: 0, whitelist: [] });
+  chrome.storage.local.get(["enabled", "blockedCount", "whitelist", "customDomains", "customSelectors"], (res) => {
+    chrome.storage.local.set({
+      enabled: res.enabled !== undefined ? res.enabled : true,
+      blockedCount: res.blockedCount || 0,
+      whitelist: res.whitelist || [],
+      customDomains: res.customDomains || [],
+      customSelectors: res.customSelectors || {}
+    });
+  });
 });
 
 if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
@@ -11,12 +19,12 @@ if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
   });
 }
 
-async function syncWhitelistRules(whitelist) {
+async function syncDynamicRules(whitelist = [], customDomains = []) {
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = existing.map(r => r.id);
 
-  const addRules = whitelist.map((domain, index) => ({
-    id: 100000 + index,
+  const allowRules = whitelist.map((domain, idx) => ({
+    id: 100000 + idx,
     priority: 100,
     action: { type: "allow" },
     condition: {
@@ -25,7 +33,20 @@ async function syncWhitelistRules(whitelist) {
     }
   }));
 
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+  const blockRules = customDomains.map((domain, idx) => ({
+    id: 200000 + idx,
+    priority: 50,
+    action: { type: "block" },
+    condition: {
+      urlFilter: `||${domain}^`,
+      resourceTypes: ["script", "image", "xmlhttprequest", "sub_frame", "media"]
+    }
+  }));
+
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds,
+    addRules: [...allowRules, ...blockRules]
+  });
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -35,21 +56,72 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       enableRulesetIds: enable ? ["ruleset_1"] : [],
       disableRulesetIds: enable ? [] : ["ruleset_1"]
     });
-    chrome.storage.local.set({ enabled: enable });
-    sendResponse({ status: "ok" });
+    chrome.storage.local.set({ enabled: enable }, () => sendResponse({ status: "ok" }));
+    return true;
   }
 
   if (msg.type === "TOGGLE_SITE") {
-    chrome.storage.local.get(["whitelist"], async (res) => {
+    chrome.storage.local.get(["whitelist", "customDomains"], async (res) => {
       let whitelist = res.whitelist || [];
       const domain = msg.domain;
-      if (whitelist.includes(domain)) {
-        whitelist = whitelist.filter(d => d !== domain);
-      } else {
-        whitelist.push(domain);
-      }
-      await syncWhitelistRules(whitelist);
+      whitelist = whitelist.includes(domain)
+        ? whitelist.filter(d => d !== domain)
+        : [...whitelist, domain];
+      await syncDynamicRules(whitelist, res.customDomains || []);
       chrome.storage.local.set({ whitelist }, () => sendResponse({ whitelist }));
+    });
+    return true;
+  }
+
+  if (msg.type === "ADD_CUSTOM_RULE") {
+    const raw = (msg.value || "").trim();
+    if (!raw) return;
+
+    const isSelector = /^[.#\[]/.test(raw) || /[\s:>]/.test(raw);
+    if (isSelector) {
+      chrome.storage.local.get(["customSelectors"], (res) => {
+        const all = res.customSelectors || {};
+        const host = msg.domain || "*";
+        const list = all[host] || [];
+        if (!list.includes(raw)) list.push(raw);
+        all[host] = list;
+        chrome.storage.local.set({ customSelectors: all }, () => sendResponse({ type: "selector" }));
+      });
+    } else {
+      const cleanDomain = raw.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
+      chrome.storage.local.get(["whitelist", "customDomains"], async (res) => {
+        const domains = res.customDomains || [];
+        if (!domains.includes(cleanDomain)) domains.push(cleanDomain);
+        await syncDynamicRules(res.whitelist || [], domains);
+        chrome.storage.local.set({ customDomains: domains }, () => sendResponse({ type: "domain" }));
+      });
+    }
+    return true;
+  }
+
+  if (msg.type === "REMOVE_RULE") {
+    chrome.storage.local.get(["whitelist", "customDomains", "customSelectors"], async (res) => {
+      let whitelist = res.whitelist || [];
+      let customDomains = res.customDomains || [];
+      let customSelectors = res.customSelectors || {};
+
+      if (msg.category === "whitelist") {
+        whitelist = whitelist.filter(d => d !== msg.value);
+        await syncDynamicRules(whitelist, customDomains);
+      } else if (msg.category === "domain") {
+        customDomains = customDomains.filter(d => d !== msg.value);
+        await syncDynamicRules(whitelist, customDomains);
+      } else if (msg.category === "selector") {
+        const host = msg.host;
+        if (customSelectors[host]) {
+          customSelectors[host] = customSelectors[host].filter(s => s !== msg.value);
+          if (customSelectors[host].length === 0) delete customSelectors[host];
+        }
+      }
+
+      chrome.storage.local.set({ whitelist, customDomains, customSelectors }, () => {
+        sendResponse({ whitelist, customDomains, customSelectors });
+      });
     });
     return true;
   }

@@ -3,7 +3,7 @@
 <head>
   <style>
     body {
-      width: 240px;
+      width: 270px;
       padding: 16px;
       font-family: system-ui, -apple-system, sans-serif;
       background: #0d0d11;
@@ -12,18 +12,18 @@
       margin: 0;
     }
     .logo {
-      width: 56px;
-      height: 56px;
+      width: 54px;
+      height: 54px;
       border-radius: 12px;
       margin-bottom: 6px;
       box-shadow: 0 0 14px rgba(255, 46, 147, 0.45);
     }
-    h2 { margin: 0 0 6px; font-size: 16px; color: #ff2e93; letter-spacing: 0.5px; }
-    .count { font-size: 32px; font-weight: 800; margin: 6px 0 2px; color: #fff; }
-    .label { font-size: 12px; color: #9a9aa6; margin-bottom: 14px; }
+    h2 { margin: 0 0 4px; font-size: 16px; color: #ff2e93; letter-spacing: 0.5px; }
+    .count { font-size: 30px; font-weight: 800; margin: 4px 0 2px; color: #fff; }
+    .label { font-size: 11px; color: #9a9aa6; margin-bottom: 12px; }
     button {
       width: 100%;
-      padding: 10px;
+      padding: 9px;
       border: none;
       border-radius: 6px;
       font-weight: 700;
@@ -34,18 +34,73 @@
       margin-bottom: 8px;
     }
     button.off { background: #2b2b35; color: #999; }
-    button.site-btn {
+    button.secondary {
       background: #1b1b22;
       border: 1px solid #333340;
       font-size: 12px;
       font-weight: 600;
       color: #ddd;
-      margin-bottom: 0;
     }
-    button.site-btn.whitelisted {
-      border-color: #ff2e93;
+    button.secondary:hover { border-color: #ff2e93; }
+    button.whitelisted { border-color: #ff2e93; color: #ff2e93; }
+    .custom-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    input {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid #333340;
+      background: #16161d;
+      color: #fff;
+      font-size: 11px;
+      outline: none;
+    }
+    input:focus { border-color: #ff2e93; }
+    .add-btn { width: auto; padding: 7px 12px; margin: 0; font-size: 12px; }
+    .drawer {
+      display: none;
+      text-align: left;
+      background: #14141a;
+      border: 1px solid #2a2a35;
+      border-radius: 6px;
+      padding: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 11px;
+    }
+    .drawer.open { display: block; }
+    .drawer-title {
       color: #ff2e93;
+      font-weight: 700;
+      margin: 6px 0 3px;
+      font-size: 10px;
+      text-transform: uppercase;
     }
+    .drawer-title:first-child { margin-top: 0; }
+    .rule-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px solid #22222b;
+      gap: 6px;
+    }
+    .rule-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #ccc;
+    }
+    .del-btn {
+      width: auto;
+      padding: 2px 6px;
+      margin: 0;
+      font-size: 10px;
+      background: #2b2b35;
+      color: #ff4d94;
+      border-radius: 4px;
+    }
+    .del-btn:hover { background: #ff2e93; color: #fff; }
+    .empty-msg { color: #777; font-style: italic; text-align: center; padding: 6px 0; }
   </style>
 </head>
 <body>
@@ -53,8 +108,19 @@
   <h2>PinxBlock</h2>
   <div class="count" id="count">0</div>
   <div class="label">Network Requests Blocked</div>
+
   <button id="toggleBtn">Protection: ON</button>
-  <button id="siteBtn" class="site-btn">Whitelist This Site</button>
+  <button id="siteBtn" class="secondary">Whitelist This Site</button>
+  <button id="pickerBtn" class="secondary">Zap Element on Page</button>
+
+  <div class="custom-row">
+    <input type="text" id="customInput" placeholder="domain.com or .ad-banner">
+    <button id="addBtn" class="add-btn">Block</button>
+  </div>
+
+  <button id="manageBtn" class="secondary" style="margin-bottom: 6px;">Manage Rules &amp; Whitelist (0)</button>
+  <div id="rulesDrawer" class="drawer"></div>
+
   <script src="popup.js"></script>
 </body>
 </html>
